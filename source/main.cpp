@@ -96,6 +96,19 @@ static void print_usage(void)
         "`-----------------------------------------------------------------'\n"
         "\n"
         ".-----------------------------------------------------------------.\n"
+        "| Resampler flags                                                 |\n"
+        "|-----------------------------------------------------------------|\n"
+        "| These options control resampling behavior. By default, they are |\n"
+        "| set to 'classic' values for backwards compatibility.            |\n"
+        "|-----------------------------------------------------------------|\n"
+        "| -fmin [freq]: Set minimum sampling rate (in Hz).                |\n"
+        "| -fmax [freq]: Set maximum sampling rate (in Hz).                |\n"
+        "| -resampler [method]: Set resampling algorithm.                  |\n"
+        "|      Can be any of: nearest, linear, cubic, sinc[,4 ... 254].   |\n"
+        "| -oversample [ratio]: Set oversampling ratio (default: 1.0).     |\n"
+        "`-----------------------------------------------------------------'\n"
+        "\n"
+        ".-----------------------------------------------------------------.\n"
         "| Examples:                                                       |\n"
         "|-----------------------------------------------------------------|\n"
         "| Create DS soundbank file (soundbank.bin) from input1.xm         |\n"
@@ -179,6 +192,25 @@ static void ConfirmDeletePreexistingFile(const char *path, bool autoconfirm)
     }
 }
 
+static int ParseIntegerArg(const char *arg, long int *val)
+{
+    errno = 0;
+    char *endptr = NULL;
+    // Use base 0 to allow decimal and hexadecimal
+    *val = strtol(arg, &endptr, 0);
+
+    return ((errno == 0) && (endptr != arg));
+}
+
+static int ParseDoubleArg(const char *arg, double *val)
+{
+    errno = 0;
+    char *endptr = NULL;
+    *val = strtod(arg, &endptr);
+
+    return ((errno == 0) && (endptr != arg));
+}
+
 int main(int argc, char *argv[])
 {
     std::vector<std::string> input_files;
@@ -260,14 +292,8 @@ int main(int argc, char *argv[])
                     return -1;
                 }
 
-                arg = argv[a];
-
-                errno = 0;
-                char *endptr = NULL;
-                // Use base 0 to allow decimal and hexadecimal
-                long int val = strtol(arg, &endptr, 0);
-
-                if ((errno != 0) || (endptr == arg) || (val < 0) || (val > 255))
+                long int val;
+                if (!ParseIntegerArg(argv[a], &val) || (val < 0) || (val > 255))
                 {
                     ERROR("Option '-p' expects a number between 0 and 255.\n");
                     return -1;
@@ -303,6 +329,118 @@ int main(int argc, char *argv[])
                 str_header = argv[a];
 
                 VERBOSE("Header file: %s\n", str_header);
+            }
+            else if (strcmp(arg, "-fmin") == 0)
+            {
+                a++;
+                if (a >= argc)
+                {
+                    ERROR("Not enough arguments for '-fmin'\n");
+                    return -1;
+                }
+
+                long int val;
+                if (!ParseIntegerArg(argv[a], &val) || (val < 1))
+                {
+                    ERROR("Option '-fmin' expects a number between 1 and 2147483647.\n");
+                    return -1;
+                }
+
+                Sample_minFreq = (u32)val;
+
+                VERBOSE("Min sample rate: %u\n", Sample_minFreq);
+            }
+            else if (strcmp(arg, "-fmax") == 0)
+            {
+                a++;
+                if (a >= argc)
+                {
+                    ERROR("Not enough arguments for '-fmax'\n");
+                    return -1;
+                }
+
+                long int val;
+                if (!ParseIntegerArg(argv[a], &val) || (val < 1))
+                {
+                    ERROR("Option '-fmax' expects a number between 1 and 2147483647.\n");
+                    return -1;
+                }
+
+                Sample_maxFreq = (u32)val;
+
+                VERBOSE("Max sample rate: %u\n", Sample_maxFreq);
+            }
+            else if (strcmp(arg, "-resampler") == 0)
+            {
+                a++;
+                if (a >= argc)
+                {
+                    ERROR("Not enough arguments for '-resampler'\n");
+                    return -1;
+                }
+
+                const char *arg = argv[a];
+                if (strcmp(arg, "nearest") == 0)
+                {
+                    Sample_srcMethod = SAMPLESRC_NEAREST;
+                    Sample_srcOrder  = 1;
+                }
+                else if (strcmp(arg, "linear") == 0)
+                {
+                    Sample_srcMethod = SAMPLESRC_LINEAR;
+                    Sample_srcOrder  = 2;
+                }
+                else if (strcmp(arg, "cubic") == 0)
+                {
+                    Sample_srcMethod = SAMPLESRC_CUBIC;
+                    Sample_srcOrder  = 4;
+                }
+                else if (strncmp(arg, "sinc", 4) == 0)
+                {
+                    Sample_srcMethod = SAMPLESRC_SINC;
+                    Sample_srcOrder  = 4;
+                    if (arg[4] == ',')
+                    {
+                        long int taps;
+                        if (
+                            !ParseIntegerArg(arg + 5, &taps) ||
+                            (taps < 4) || (taps > 254) ||
+                            ((taps%2) != 0)
+                        )
+                        {
+                            ERROR("Resampler option 'sinc,N' expects an even number between 4 and 254.\n");
+                            return -1;
+                        }
+                        Sample_srcOrder = (u8)taps;
+                    }
+                }
+                else
+                {
+                    ERROR("Option '-resampler' expects 'nearest', 'linear', 'cubic', or 'sinc[,N]'.\n");
+                    return -1;
+                }
+
+                VERBOSE("Resampler: %u, %u taps\n", Sample_srcMethod, Sample_srcOrder);
+            }
+            else if (strcmp(arg, "-oversample") == 0)
+            {
+                a++;
+                if (a >= argc)
+                {
+                    ERROR("Not enough arguments for '-oversample'\n");
+                    return -1;
+                }
+
+                double val;
+                if (!ParseDoubleArg(argv[a], &val) || (val < 0.01) || (val > 100.0))
+                {
+                    ERROR("Option '-oversample' expects a decimal number between 0.01 and 100.0.\n");
+                    return -1;
+                }
+
+                Sample_osRatio = val;
+
+                VERBOSE("Oversample ratio: %f\n", Sample_osRatio);
             }
             // The following code is kept for backwards compatibility with the
             // parser that expected the option and the argument to be in the
@@ -365,6 +503,17 @@ int main(int argc, char *argv[])
     {
         ERROR("Creating a MAS file can only be done with one input file.\n");
         return -1;
+    }
+
+    if (Sample_minFreq > Sample_maxFreq)
+    {
+        WARNING("Minimum sample rate is > maximum sample rate; these will be swapped.");
+        std::swap(Sample_minFreq, Sample_maxFreq);
+    }
+
+    if (((Sample_maxFreq != ~0u) || (Sample_osRatio != 1.0)) && (Sample_srcMethod != SAMPLESRC_SINC))
+    {
+        WARNING("Constrained resampling without sinc: Low-pass filter will NOT be applied!\n");
     }
 
     if (export_adpcm_file)
