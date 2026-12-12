@@ -15,6 +15,9 @@
 
 #include "defs.h"
 
+// Sample_fmtOverride: Disable format overrides
+#define SAMPLE_FMTOVERRIDE_AUTO 0xFF
+
 typedef enum
 {
     SAMPLESRC_NEAREST = 0,
@@ -23,6 +26,7 @@ typedef enum
     SAMPLESRC_SINC    = 3,
 } SampleSRCMethod;
 
+extern u8     Sample_fmtOverride;
 extern u8     Sample_srcMethod;
 extern u8     Sample_srcOrder;
 extern u32    Sample_minFreq;

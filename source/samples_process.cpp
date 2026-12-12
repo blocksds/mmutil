@@ -32,6 +32,7 @@
 
 extern int ignore_sflags;
 
+u8     Sample_fmtOverride = SAMPLE_FMTOVERRIDE_AUTO;
 u8     Sample_srcMethod = SAMPLESRC_CUBIC;
 u8     Sample_srcOrder  = 4;
 u32    Sample_minFreq   = 1;
@@ -214,7 +215,7 @@ static void FixSample_NDS(Sample *samp)
     // %c option
     //
     // NDS hardware mixer mode only. Compress the sample using IMA-ADPCM.
-    if (!ignore_sflags)
+    if (!ignore_sflags && Sample_fmtOverride == SAMPLE_FMTOVERRIDE_AUTO)
     {
         if (strstr(samp->name, "%c") != NULL)
         {
@@ -363,6 +364,11 @@ void Sample_Process(Sample *samp, InputTypes input_file_format)
             VERBOSE("Trimming unused sample end after loop end to save memory.\n");
             samp->sample_length = samp->loop_end;
         }
+    }
+
+    if (Sample_fmtOverride != SAMPLE_FMTOVERRIDE_AUTO)
+    {
+        samp->format = Sample_fmtOverride;
     }
 
     if (target_system == SYSTEM_GBA)
